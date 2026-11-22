@@ -775,6 +775,14 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
   .vs-reag-form{ border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:var(--page-bg); }
   .vs-reag-form h4{ margin:0 0 10px; font-size:13.5px; color:var(--ink); }
   .vs-reag-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .vs-turno{ display:flex; gap:8px; }
+  .vs-turno-op{ flex:1; position:relative; cursor:pointer; margin:0; }
+  .vs-turno-op input{ position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:pointer; }
+  .vs-turno-op span{ display:flex; align-items:center; justify-content:center; gap:6px; padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); font-size:13.5px; font-weight:600; user-select:none; transition:background .15s,border-color .15s; }
+  .vs-turno-op:hover span{ border-color:#FDBA74; }
+  .vs-turno-op input:focus-visible + span{ outline:2px solid #F97316; outline-offset:2px; }
+  .vs-turno-op input:checked + span{ background:#FFF7ED; border-color:#F97316; color:#C2410C; }
+  body.dark .vs-turno-op input:checked + span{ background:rgba(249,115,22,.18); border-color:#C2692B; color:#FDBA74; }
   .vs-reag-limite{ padding:12px 14px; border-radius:10px; background:#FEF2F2; color:#B91C1C; font-size:13px; font-weight:600; }
   @media (max-width:520px){ .vs-reag-grid{ grid-template-columns:1fr; } }
 
@@ -7198,7 +7206,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
     const d = new Date(iso);
     return isNaN(d) ? '' : d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   };
-  const reagHoraTxt = (h) => h ? ` às <b>${escapeHtml(String(h).slice(0, 5))}</b>` : ' <span class="vs-vazio">(sem horário)</span>';
+  const reagHoraTxt = (h) => h ? ` · <b>${String(h).slice(0, 5) < '12:00' ? 'Manhã' : 'Tarde'}</b>` : ' <span class="vs-vazio">(sem turno)</span>';
 
   function vsFecharReag(){
     const ov = document.getElementById('vsReagOverlay');
@@ -7226,7 +7234,12 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
             <h4>Novo reagendamento</h4>
             <div class="vs-reag-grid">
               <div class="field"><label>Nova data *</label><input type="date" id="vsReagData"></div>
-              <div class="field"><label>Novo horário</label><input type="time" id="vsReagHora"></div>
+              <div class="field"><label>Turno *</label>
+                <div class="vs-turno" id="vsReagTurno" role="radiogroup" aria-label="Turno">
+                  <label class="vs-turno-op"><input type="radio" name="vsReagTurno" value="manha"><span>☀️ Manhã</span></label>
+                  <label class="vs-turno-op"><input type="radio" name="vsReagTurno" value="tarde"><span>🌇 Tarde</span></label>
+                </div>
+              </div>
               <div class="field" style="grid-column:1/-1"><label>Motivo do reagendamento</label><input type="text" id="vsReagMotivo" placeholder="Opcional — ex.: família pediu outro dia"></div>
             </div>
           </div>
@@ -7275,6 +7288,10 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
     document.getElementById('vsReagConfirmar').style.display = cheio ? 'none' : '';
   }
 
+  const VS_REAG_HORA = { manha: '09:00', tarde: '14:00' }; // turno gravado em hora_prevista (antes das 12:00 = manhã)
+  function vsLimparTurnoReag(){ document.querySelectorAll('input[name="vsReagTurno"]').forEach(r => { r.checked = false; }); }
+  function vsTurnoReag(){ const r = document.querySelector('input[name="vsReagTurno"]:checked'); return r ? r.value : ''; }
+
   function vsAbrirReag(v){
     const ov = vsGarantirModalReag();
     reagVisitaId = v.id;
@@ -7282,7 +7299,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
     const hojeLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     const inData = document.getElementById('vsReagData');
     inData.min = hojeLocal;
-    inData.value = ''; document.getElementById('vsReagHora').value = ''; document.getElementById('vsReagMotivo').value = '';
+    inData.value = ''; vsLimparTurnoReag(); document.getElementById('vsReagMotivo').value = '';
     ov.style.display = 'flex';
     if (reagHist(v).length < VS_MAX_REAG) inData.focus();
   }
@@ -7294,15 +7311,18 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
     if (hist.length >= VS_MAX_REAG){ showToast('⚠️ Limite de ' + VS_MAX_REAG + ' reagendamentos atingido'); return; }
 
     const novaData = document.getElementById('vsReagData').value;
-    const novaHora = document.getElementById('vsReagHora').value;
+    const turno = vsTurnoReag();
+    const novaHora = VS_REAG_HORA[turno] || '';
     const motivo = document.getElementById('vsReagMotivo').value.trim();
     const hojeLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
     if (!novaData){ showToast('⚠️ Informe a nova data'); return; }
     if (novaData < hojeLocal){ showToast('⚠️ A nova data não pode ser no passado'); return; }
+    if (!turno){ showToast('⚠️ Selecione o turno (manhã ou tarde)'); return; }
     const dataAtual = v.data_agendada ? String(v.data_agendada).slice(0, 10) : '';
     const horaAtual = v.hora_prevista ? String(v.hora_prevista).slice(0, 5) : '';
-    if (novaData === dataAtual && novaHora === horaAtual){ showToast('⚠️ Escolha uma data ou horário diferente do atual'); return; }
+    const turnoAtual = horaAtual ? (horaAtual < '12:00' ? 'manha' : 'tarde') : '';
+    if (novaData === dataAtual && turno === turnoAtual){ showToast('⚠️ Escolha uma data ou turno diferente do atual'); return; }
 
     const entrada = {
       de_data: dataAtual || null, de_hora: horaAtual || null,
@@ -7325,7 +7345,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
       const atualizada = vsTabelaCache.find(x => String(x.id) === String(v.id));
       if (atualizada){
         vsRenderReag(atualizada);
-        document.getElementById('vsReagData').value = ''; document.getElementById('vsReagHora').value = ''; document.getElementById('vsReagMotivo').value = '';
+        document.getElementById('vsReagData').value = ''; vsLimparTurnoReag(); document.getElementById('vsReagMotivo').value = '';
       } else vsFecharReag();
     } catch (err) {
       console.error('Erro ao reagendar:', err);
