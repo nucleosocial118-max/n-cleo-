@@ -3695,11 +3695,11 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
       { id: 'atu', t: 'Atualização', test: a => a.motivo === 'Atualização', cor: 'var(--cyan)' },
       { id: 'atued', t: 'Atualização c/ED', test: a => a.motivo === 'Atualização c/ED', cor: 'var(--cyan)' },
       { id: 'ednl', t: 'ED N localizada', test: a => a.motivo === 'ED N localizada', cor: 'var(--coral)' },
-      { id: 'exc', t: 'Exclusão família', test: a => a.motivo === 'Exclusão família', cor: 'var(--muted)' },
+      { id: 'exc', t: 'Exclusão família', test: a => a.motivo === 'Exclusão família', cor: 'var(--cyan)' },
       { id: 'inc', t: 'Inclusão', test: a => a.motivo === 'Inclusão', cor: 'var(--cyan)' },
       { id: 'incd', t: 'Inclusão c/ED', test: a => a.motivo === 'Inclusão c/ED', cor: 'var(--cyan)' },
       { id: 'reag', t: 'Reagenda ED', test: a => a.motivo === 'Reagenda ED', cor: 'var(--orange)' },
-      { id: 'tra', t: 'Transferência', test: a => a.motivo === 'Transferência', cor: 'var(--muted)' }
+      { id: 'tra', t: 'Transferência', test: a => a.motivo === 'Transferência', cor: 'var(--cyan)' }
     ];
     const gBase = grupos.slice(1);
     // só aparece se existirem atendimentos com outros motivos (ex.: Em Caderno), para a soma dos cartões fechar com o total
