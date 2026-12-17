@@ -2897,10 +2897,10 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
     if (currentFuncionario && currentFuncionario.cras_id) document.getElementById('atCras').value = currentFuncionario.cras_id;
     if (currentFuncionario) [...document.getElementById('atEntrev').options].forEach(o => o.selected = o.value === currentFuncionario.id);
     if (currentFuncionario && currentFuncionario.role === 'adm') document.getElementById('atEntrevLabel').textContent = 'Entrevistador(es) (opcional: se não marcar, fica o seu nome)';
-    // "Entrevista em Domicílio" costuma ser o CRAS padrão da tela de ED
-    const crasED = (c.data || []).find(x => { const n = normalizeText(x.nome); return n.includes('entrevista em domic') || /(^|\s)smas ed$/.test(n.trim()); });
+    // SMAS é a unidade padrão da tela de ED
+    const crasED = (c.data || []).find(x => { const n = normalizeText(x.nome); return n.trim() === 'smas'; });
     let crasLembrado = ''; try { crasLembrado = localStorage.getItem('vsUltimoCras') || ''; } catch (e) {}
-    const crasPadrao = (c.data || []).find(x => String(x.id) === crasLembrado) || crasED; // último usado, senão "Entrevista em Domicílio"
+    const crasPadrao = (c.data || []).find(x => String(x.id) === crasLembrado) || crasED; // último usado, senão SMAS
     if (crasPadrao) document.getElementById('vsCras').value = crasPadrao.id;
     if (typeof listarAtendimentos === 'function'){ listarAtendimentos(1); listarRecentes(); }
     if (typeof listarVisitasRecentes === 'function') listarVisitasRecentes();
