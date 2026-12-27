@@ -2081,6 +2081,47 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
   }
   @media (max-width:600px){ .pc-fg{ grid-template-columns:minmax(0,1fr); } .pc-cfg-lin{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .pc-cfg-lin.h{ display:none; } }
 </style>
+<style>
+  /* ===== Faixa de aviso no formulário ===== */
+  .vs-aviso{ grid-column:1 / -1; flex-basis:100%; box-sizing:border-box; padding:16px 18px; border:1.5px solid var(--coral); border-left-width:7px; border-radius:14px; background:rgba(235,87,87,.09); color:var(--ink); }
+  .vs-aviso-titulo{ display:block; font-size:16px; }
+  .vs-aviso-titulo::before{ content:'⚠️ '; }
+  .vs-aviso-linha{ display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; justify-content:space-between; margin-top:12px; padding:12px 14px; border-radius:10px; background:var(--card); }
+  .vs-aviso-linha b{ display:block; font-size:15px; }
+  .vs-aviso-linha small{ display:block; font-size:13px; color:var(--muted); }
+  .vs-aviso-linha button{ cursor:pointer; }
+
+  /* ===== Seleção para unificar na lista ===== */
+  .vs-sel{ display:flex; align-items:center; gap:6px; margin:0 0 4px; font-size:12px; font-weight:400; color:var(--muted); cursor:pointer; }
+  .vs-sel input{ width:auto; margin:0; accent-color:var(--blue); }
+  .vs-selbar{ position:sticky; top:8px; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 10px; padding:10px 14px; border:1.5px solid var(--gold); border-radius:12px; background:var(--card); color:var(--ink); font-size:14px; }
+  .vs-selbar span{ flex:1 1 200px; }
+
+  /* ===== Janela "visita em aberto" ===== */
+  .vs-dup{ width:min(560px, calc(100vw - 24px)); max-height:90vh; overflow:auto; box-sizing:border-box; padding:0; border:1px solid var(--line); border-radius:18px; background:var(--card); color:var(--ink); font-family:'Inter',sans-serif; box-shadow:0 24px 60px rgba(10,30,26,.28); }
+  .vs-dup::backdrop{ background:rgba(12,30,27,.55); }
+  .vs-dup *{ box-sizing:border-box; }
+  .vs-dup-topo{ padding:20px 24px 16px; border-bottom:1px solid var(--line); border-top:5px solid var(--gold); }
+  .vs-dup-topo h3{ margin:0 0 4px; font-size:18px; line-height:1.3; }
+  .vs-dup-topo p, .vs-dup-nota{ margin:0; font-size:13px; line-height:1.5; color:var(--muted); }
+  .vs-dup-corpo{ padding:18px 24px; display:grid; gap:16px; }
+  .vs-dup-rot{ display:block; margin:0 0 6px; padding:0; font-size:13px; font-weight:600; }
+  .vs-dup select{ margin-top:6px; width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:var(--page-bg); color:var(--ink); font:inherit; font-size:14px; }
+  .vs-dup fieldset{ margin:0 0 12px; padding:0; border:0; min-width:0; }
+  .vs-dup-ops{ display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px; }
+  .vs-dup-op{ display:flex; gap:10px; align-items:flex-start; margin:0; padding:12px; border:1.5px solid var(--line); border-radius:12px; cursor:pointer; }
+  .vs-dup-op:has(input:checked){ border-color:var(--blue); background:var(--page-bg); }
+  .vs-dup-op input{ width:auto; margin:2px 0 0; accent-color:var(--blue); }
+  .vs-dup-op small{ display:block; font-size:12px; color:var(--muted); }
+  .vs-dup-op b{ display:block; margin-top:2px; font-size:15px; overflow-wrap:anywhere; }
+  .vs-dup [data-msg]{ margin:0; color:var(--coral); font-size:13px; }
+  .vs-dup [data-msg]:empty{ display:none; }
+  .vs-dup-pe{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:14px 24px 18px; border-top:1px solid var(--line); }
+  .vs-dup-pe button{ cursor:pointer; }
+  .vs-dup-pe button:disabled, .vs-selbar button:disabled{ opacity:.45; cursor:not-allowed; }
+  .vs-dup-pe [data-r="cancelar"]{ margin-left:auto; background:none; }
+  @media (max-width:480px){ .vs-dup-pe button{ width:100%; margin-left:0; } }
+</style>
 </head>
 <body>
 
@@ -2362,6 +2403,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
               <input type="text" id="vsNome" placeholder="Buscar por nome já atendido ou digitar um novo...">
             </div>
             <div class="field"><label>CPF *</label><input type="text" id="vsCpf" placeholder="000.000.000-00"></div>
+            <div id="vsDupBox" class="vs-aviso" role="alert" style="display:none"></div>
             <div class="field"><label>Data *</label><input type="date" id="vsData"><small id="vsDataInfo" class="cpf-msg"></small></div>
             <div class="field"><label>Horário previsto</label><input type="time" id="vsHora"></div>
             <div class="field"><label>CRAS *</label><select id="vsCras"></select></div>
@@ -5797,6 +5839,117 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
   });
 
   // ====== VALIDAÇÃO E SALVAMENTO DE VISITAS ======
+  // ---- Unificar cadastro com uma visita em aberto ----
+  // Plano: o que entra direto (auto) e o que a pessoa precisa escolher (conflitos). Nunca apaga informação com campo vazio.
+  function vsPlanoUnificacao(a, n){
+    const auto = {}, conflitos = [];
+    const txt = (x) => String(x == null ? '' : x).trim();
+    const nomes = { nome_responsavel: 'Nome', telefone: 'Telefone', endereco: 'Endereço', bairro: 'Bairro', cep: 'CEP', data_nascimento: 'Nascimento', beneficio: 'Benefício', motivo: 'Motivo', cras_id: 'CRAS', tipo_imovel: 'Tipo de imóvel', data_agendada: 'Data e horário' };
+    Object.keys(nomes).forEach(k => {
+      const novo = txt(n[k]), velho = txt(a[k]);
+      if (!novo) return;
+      const igual = k === 'data_agendada'
+        ? novo === velho && txt(n.hora_prevista).slice(0, 5) === txt(a.hora_prevista).slice(0, 5)
+        : novo.toLowerCase() === velho.toLowerCase();
+      if (igual) return;
+      if (!velho) auto[k] = n[k];
+      else conflitos.push({ campo: k, rotulo: nomes[k] });
+    });
+    ['observacao', 'demanda'].forEach(k => {
+      const novo = txt(n[k]), velho = txt(a[k]);
+      if (novo && !velho.includes(novo)) auto[k] = velho ? velho + ' | ' + novo : novo;
+    });
+    const ents = [...new Set([...(a.entrevistadores || []), ...(n.entrevistadores || [])].map(String))];
+    if (ents.length > (a.entrevistadores || []).length) auto.entrevistadores = ents;
+    if (n.urgente && !a.urgente) auto.urgente = true;
+    return { auto, conflitos };
+  }
+  // Monta o UPDATE a partir do plano e dos campos em que a pessoa preferiu o valor novo
+  function vsMontarUnificacao(a, n, plano, usarNovo){
+    const campos = { ...plano.auto };
+    usarNovo.forEach(k => { campos[k] = n[k]; });
+    if (campos.data_agendada){
+      campos.hora_prevista = n.hora_prevista || null;
+      if (a.data_agendada){   // mudou uma data existente: registra como reagendamento
+        campos.status = 'reagendada';
+        campos.historico_reagendamentos = [...(a.historico_reagendamentos || []), {
+          de_data: a.data_agendada, de_hora: a.hora_prevista ? String(a.hora_prevista).slice(0, 5) : null,
+          para_data: n.data_agendada, para_hora: n.hora_prevista || null,
+          motivo: 'Unificação de cadastro', em: new Date().toISOString()
+        }];
+      }
+    }
+    return campos;
+  }
+  // Devolve 'nova' (seguir o agendamento), 'unificado' ou 'cancelar'
+  async function vsDecidirDuplicada(novo){
+    let lista = [];
+    try {
+      const consulta = escoparVsLista(sbClient.from('visitas_domiciliares').select('*, cras:cras_id(nome)'))
+        .eq('cpf', novo.cpf).in('status', ['agendada', 'reagendada']).limit(5);
+      const r = await Promise.race([consulta, new Promise(ok => setTimeout(() => ok({}), 4000))]);
+      lista = r.data || [];
+    } catch (e) {}
+    if (!lista.length) return 'nova';
+
+    const crasNome = (id) => { const o = [...document.querySelectorAll('#vsCras option')].find(x => x.value === String(id)); return o ? o.textContent : 'outro CRAS'; };
+    const mostrarValor = (k, v) => k === 'data_agendada' ? `${v.data_agendada ? fmtData(v.data_agendada) : 'sem data'} ${String(v.hora_prevista || '').slice(0, 5)}`
+      : k === 'cras_id' ? crasNome(v.cras_id) : k === 'data_nascimento' ? fmtData(v[k]) : Array.isArray(v[k]) ? v[k].join(', ') : String(v[k]);
+
+    return new Promise(resolver => {
+      const dlg = document.createElement('dialog');
+      dlg.className = 'vs-dup';
+      dlg.setAttribute('aria-labelledby', 'vsDupTitulo');
+      dlg.innerHTML = `<div class="vs-dup-topo"><h3 id="vsDupTitulo">Já existe visita em aberto para este CPF</h3><p>Confira antes de criar outra.</p></div>
+        <div class="vs-dup-corpo">
+          <label class="vs-dup-rot">Visita existente<select data-qual>${lista.map((v, i) => `<option value="${i}">${escapeHtml(`${v.data_agendada ? fmtData(v.data_agendada) : 'sem data'} — ${(v.cras && v.cras.nome) || 'CRAS não informado'} — ${v.nome_responsavel || 'sem nome'}`)}</option>`).join('')}</select></label>
+          <div data-conf></div>
+          <p class="vs-dup-nota">Ao unificar, campos vazios são completados, observações e entrevistadores são somados e nenhuma visita nova é criada.</p>
+          <p data-msg role="alert"></p>
+        </div>
+        <div class="vs-dup-pe">
+          <button type="button" class="btn-primary" data-r="unificar">Unificar cadastro</button>
+          <button type="button" class="btn-ghost" data-r="nova">Agendar mesmo assim</button>
+          <button type="button" class="btn-ghost" data-r="cancelar">Cancelar</button>
+        </div>`;
+      document.body.appendChild(dlg);
+      const sel = dlg.querySelector('[data-qual]');
+      let plano;
+      const desenhar = () => {
+        const a = lista[sel.value];
+        plano = vsPlanoUnificacao(a, novo);
+        dlg.querySelector('[data-conf]').innerHTML = plano.conflitos.map(c => `<fieldset><legend class="vs-dup-rot">${c.rotulo}</legend><div class="vs-dup-ops">
+          <label class="vs-dup-op"><input type="radio" name="u_${c.campo}" value="antigo" checked><span><small>Manter o atual</small><b>${escapeHtml(mostrarValor(c.campo, a))}</b></span></label>
+          <label class="vs-dup-op"><input type="radio" name="u_${c.campo}" value="novo"><span><small>Usar o digitado</small><b>${escapeHtml(mostrarValor(c.campo, novo))}</b></span></label></div></fieldset>`).join('');
+      };
+      sel.addEventListener('change', desenhar);
+      desenhar();
+      const sair = (r) => { dlg.close(); dlg.remove(); resolver(r); };
+      dlg.addEventListener('cancel', (e) => { e.preventDefault(); sair('cancelar'); });
+      dlg.addEventListener('click', async (e) => {
+        const bt = e.target.closest('button[data-r]'); if (!bt) return;
+        if (bt.dataset.r !== 'unificar') return sair(bt.dataset.r);
+        const a = lista[sel.value];
+        const usarNovo = plano.conflitos.map(c => c.campo).filter(k => dlg.querySelector(`input[name="u_${k}"]:checked`).value === 'novo');
+        const campos = vsMontarUnificacao(a, novo, plano, usarNovo);
+        if (campos.historico_reagendamentos && campos.historico_reagendamentos.length > VS_MAX_REAG){ dlg.querySelector('[data-msg]').textContent = 'Esta visita já atingiu o limite de reagendamentos. Mantenha a data existente.'; return; }
+        if (!Object.keys(campos).length){ showToast('✅ O cadastro existente já tem esses dados'); return sair('unificado'); }
+        bt.disabled = true;
+        try {
+          const r = await sbClient.from('visitas_domiciliares').update(campos).eq('id', a.id).select('id');
+          if (r.error) throw r.error;
+          if (!r.data || !r.data.length) throw new Error('o banco bloqueou a alteração (falta política de UPDATE no RLS)');
+          showToast('✅ Cadastro unificado');
+          sair('unificado');
+        } catch (err) {
+          console.error('Erro ao unificar:', err); bt.disabled = false;
+          dlg.querySelector('[data-msg]').textContent = 'Não foi possível unificar. ' + erroAmigavel(err);
+        }
+      });
+      dlg.showModal();
+    });
+  }
+
   let editandoVisitaId = null;
   let vsTabelaCache = [];
 
@@ -5869,6 +6022,44 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
       else mostrar('erro', 'Os dígitos não conferem — confira o número');
       return d;
     };
+
+    // ---- Aviso de visita em aberto (mesmo com data passada ou sem data) ----
+    async function visitasAbertas(cpf){
+      try {
+        const consulta = escoparVsLista(sbClient.from('visitas_domiciliares').select('*, cras:cras_id(nome)'))
+          .eq('cpf', cpf).in('status', ['agendada', 'reagendada']).limit(5);
+        const r = await Promise.race([consulta, new Promise(ok => setTimeout(() => ok({}), 4000))]);
+        return r.data || [];
+      } catch (e) { return []; }   // sem conexão: não impede o agendamento
+    }
+    const descrever = (v) => `${v.data_agendada ? fmtData(v.data_agendada) : 'sem data'} — ${(v.cras && v.cras.nome) || 'CRAS não informado'} — ${v.nome_responsavel || 'sem nome'}`;
+    const dupBox = () => document.getElementById('vsDupBox');
+    function esconderAviso(){ const b = dupBox(); b.style.display = 'none'; b.innerHTML = ''; }
+    async function avisarAberta(){
+      const d = cpfSoDigitos(inp.value);
+      if (editandoVisitaId || d.length !== 11) return esconderAviso();
+      const lista = await visitasAbertas(d);
+      if (editandoVisitaId || cpfSoDigitos(inp.value) !== d) return;   // o campo mudou enquanto consultava
+      if (!lista.length) return esconderAviso();
+      const b = dupBox();
+      b.innerHTML = '<b class="vs-aviso-titulo">Já existe visita em aberto para este CPF</b>';
+      lista.forEach(v => {
+        const linha = document.createElement('div');
+        linha.className = 'vs-aviso-linha';
+        linha.innerHTML = `<span><b>${escapeHtml(v.nome_responsavel || 'sem nome')}</b><small>Visita: ${v.data_agendada ? fmtData(v.data_agendada) : 'sem data'} · CRAS: ${escapeHtml((v.cras && v.cras.nome) || 'não informado')}</small></span>`;
+        if (veTodosCras() || (currentFuncionario && v.cras_id === currentFuncionario.cras_id)){
+          const bt = document.createElement('button');
+          bt.type = 'button'; bt.className = 'btn-primary'; bt.textContent = 'Abrir existente';
+          bt.addEventListener('click', () => { esconderAviso(); vsEditar(v); });
+          linha.appendChild(bt);
+        }
+        b.appendChild(linha);
+      });
+      b.style.display = 'block';
+    }
+    inp.addEventListener('input', avisarAberta);
+    inp.addEventListener('blur', avisarAberta);
+    document.getElementById('vsLimparBtn').addEventListener('click', esconderAviso);
 
     // Se já existe visita com este CPF, preenche o que estiver vazio (nome, endereço, bairro, telefone)
     async function preencherPorCpf(d){
@@ -6000,7 +6191,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
     const dataPassada = data < hojeLocal;   // datas antigas são aceitas (registro retroativo)
 
     const btnSalvar = document.getElementById('saveVisitaBtn');
-    btnSalvar.disabled = true;
+    btnSalvar.disabled = true;   // evita clique duplo enquanto consulta
     btnSalvar.textContent = 'Salvando...';
     // Foto do formulário: se o banco recusar depois de a tela já ter limpado, devolvemos o que foi digitado
     const vsSnap = { tipo: vsTipoGet(), v: ['vsNome','vsCpf','vsData','vsHora','vsCras','vsMotivo','vsBeneficio','vsObs','vsEndereco','vsCep','vsBairro','vsTelefone','vsDemanda','vsStatus'].map(i => [i, document.getElementById(i).value]), urgente, entrevistadores };
@@ -6043,15 +6234,20 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
         return;
       }
 
-      const res = await Outbox.salvar({
-        tipo: 'visita',
-        res: { nome, data, motivo },
-        reg: {
+      const reg = {
           nome_responsavel: nome, cpf: cpf.replace(/\D/g, ''), data_agendada: data, hora_prevista: hora || null, cras_id: cras, motivo: motivo,
           beneficio: beneficio || null, observacao: observacao || null, endereco: endereco, bairro: bairro, ...(cep ? { cep: cep } : {}), telefone: telefone, demanda: demanda, ...(tipoImovel.length ? { tipo_imovel: tipoImovel } : {}),
           urgente: urgente, entrevistadores: entrevistadores, status: status, data_criacao: new Date().toISOString(),
           ...(dataPassada ? { importado: true } : {})   // data antiga: o gatilho do banco deixa passar no INSERT
-        },
+        };
+      const decisao = await vsDecidirDuplicada(reg);
+      if (decisao === 'cancelar') return;
+      if (decisao === 'unificado'){ document.getElementById('vsLimparBtn').click(); loadVisitas(); return; }
+
+      const res = await Outbox.salvar({
+        tipo: 'visita',
+        res: { nome, data, motivo },
+        reg,
         // limpa os campos assim que a visita fica guardada no computador (sem esperar o servidor responder)
         aoGuardar: () => { vsLimpou = true; document.getElementById('vsLimparBtn').click(); btnSalvar.disabled = false; btnSalvar.textContent = 'Agendar visita'; }
       });
@@ -6607,25 +6803,27 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
       if (erroNasc){ showToast('⚠️ ' + erroNasc); return; }
       const btn = el('pcSalvar'); btn.disabled = true; btn.textContent = 'Salvando...';
       try {
-        // já existe visita em aberto para este CPF? (evita duas funcionárias agendarem a mesma família)
-        try {
-          const r = await escoparVsLista(sbClient.from('visitas_domiciliares').select('data_agendada, status, cras:cras_id(nome)')).eq('cpf', cpf).gte('data_agendada', hoje()).in('status', ['agendada', 'reagendada']).limit(1);
-          const ex = r.data && r.data[0];
-          if (ex && !confirm(`Já existe uma visita em aberto para este CPF em ${fmtData(ex.data_agendada)} (${(ex.cras && ex.cras.nome) || 'outro CRAS'}).\n\nAgendar mesmo assim?`)){ btn.disabled = false; btn.textContent = 'Agendar visita'; return; }
-        } catch (e) {}
         const quem = currentFuncionario ? `${currentFuncionario.nome || ''}${currentFuncionario.cras_nome ? ' (' + currentFuncionario.cras_nome + ')' : ''}` : '';
         const obs = [el('pcObs').value.trim(), quem ? 'Agendado pelo painel do CRAS por ' + quem : ''].filter(Boolean).join(' — ');
         const motivo = el('pcMot').value || MOTIVO_PADRAO;
         const tel = el('pcTel').value.replace(/\D/g, '') || null;
         const nascGravar = nasc ? (await nascVsVerificar()) === true : false;
         if (nasc && !nascGravar) showToast('⚠️ A data de nascimento não foi salva: coluna ainda não ativada no banco (ou sem conexão para conferir).', 6000);
-        const res = await Outbox.salvar({
-          tipo: 'visita', res: { nome, data: S.data, motivo },
-          reg: {
+        const reg = {
             nome_responsavel: nome, cpf, ...(nascGravar ? { data_nascimento: nasc } : {}), data_agendada: S.data, hora_prevista: HORA[per], cras_id: c.id, motivo,
             observacao: obs || null, endereco: el('pcEnd').value.trim() || null, bairro: el('pcBai').value.trim() || null, telefone: tel,
             urgente: el('pcUrg').checked, entrevistadores: [], status: 'agendada', data_criacao: new Date().toISOString()
-          }
+          };
+        const decisao = await vsDecidirDuplicada(reg);
+        if (decisao === 'cancelar'){ btn.disabled = false; btn.textContent = 'Agendar visita'; return; }
+        if (decisao === 'unificado'){
+          fechar(); await carregarSemana(true); render();
+          if (typeof loadVisitas === 'function') loadVisitas();
+          return;
+        }
+        const res = await Outbox.salvar({
+          tipo: 'visita', res: { nome, data: S.data, motivo },
+          reg
         });
         fechar();
         if (res.estado === 'enviado') showToast('✅ Visita agendada: ' + c.nome + ' · ' + (per === 'manha' ? 'manhã' : 'tarde'));
@@ -7029,6 +7227,112 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
     });
   }
 
+  // ---- Unificar duas visitas já gravadas (lista de Últimas entrevistas) ----
+  const vsSelUnif = new Set();
+  function vsBarraSelecao(){
+    let bar = document.getElementById('vsSelBar');
+    const tabela = document.getElementById('vsLista').closest('table');
+    if (!bar){
+      bar = document.createElement('div'); bar.id = 'vsSelBar'; bar.className = 'vs-selbar';
+      tabela.parentElement.insertBefore(bar, tabela);
+      bar.addEventListener('click', (e) => {
+        if (e.target.dataset.sb === 'unificar') vsUnificarSelecionadas();
+        if (e.target.dataset.sb === 'limpar'){ vsSelUnif.clear(); document.querySelectorAll('#vsLista [data-sel]').forEach(i => { i.checked = false; }); vsBarraSelecao(); }
+      });
+    }
+    const n = vsSelUnif.size;
+    bar.style.display = n ? '' : 'none';
+    bar.innerHTML = `<span>${n === 2 ? '2 visitas selecionadas' : n === 1 ? '1 selecionada. Marque mais uma com o mesmo CPF.' : n + ' selecionadas. Unifique de duas em duas.'}</span>
+      <button type="button" class="btn-primary" data-sb="unificar"${n === 2 ? '' : ' disabled'}>Unificar</button>
+      <button type="button" class="btn-ghost" data-sb="limpar">Limpar seleção</button>`;
+  }
+  document.addEventListener('change', (e) => {
+    const id = e.target.dataset && e.target.dataset.sel;
+    if (!id) return;
+    if (e.target.checked) vsSelUnif.add(id); else vsSelUnif.delete(id);
+    vsBarraSelecao();
+  });
+
+  async function vsUnificarSelecionadas(){
+    const ids = [...vsSelUnif];
+    if (ids.length !== 2) return;
+    let dupla;
+    try {
+      const r = await sbClient.from('visitas_domiciliares').select('*, cras:cras_id(nome)').in('id', ids);
+      if (r.error) throw r.error;
+      dupla = r.data || [];
+    } catch (err) { showToast('❌ Não foi possível carregar as visitas. ' + erroAmigavel(err)); return; }
+    if (dupla.length !== 2){ showToast('⚠️ Uma das visitas não foi encontrada. Atualize a lista.'); return; }
+    const cpfs = dupla.map(v => String(v.cpf || '').replace(/\D/g, ''));
+    if (!cpfs[0] || cpfs[0] !== cpfs[1]){ showToast('⚠️ Só é possível unificar visitas com o mesmo CPF', 6000); return; }
+
+    const dia = (v) => v.data_agendada ? fmtData(String(v.data_agendada).slice(0, 10)) : 'sem data';
+    const st = (v) => VS_ST_LABEL[v.status] || v.status || '—';
+    const valor = (k, v) => k === 'cras_id' ? ((v.cras && v.cras.nome) || '—') : k === 'status' ? st(v) : k === 'data_nascimento' ? fmtData(v[k]) : Array.isArray(v[k]) ? v[k].join(', ') : String(v[k]);
+    const dlg = document.createElement('dialog');
+    dlg.className = 'vs-dup';
+    dlg.innerHTML = `<div class="vs-dup-topo"><h3>Unificar duas visitas</h3><p>Escolha a visita que vai ficar. A data dela é mantida.</p></div>
+      <div class="vs-dup-corpo">
+        <div class="vs-dup-ops">${dupla.map((v, i) => `<label class="vs-dup-op"><input type="radio" name="fica" value="${i}"${i === 0 ? ' checked' : ''}><span><small>Manter esta</small><b>${escapeHtml(v.nome_responsavel || 'sem nome')}</b><small>${escapeHtml(dia(v) + ' · ' + ((v.cras && v.cras.nome) || 'sem CRAS') + ' · ' + st(v))}</small></span></label>`).join('')}</div>
+        <div data-conf></div>
+        <label class="vs-dup-op"><input type="checkbox" data-ciente><span>Conferi os dados e sei que a outra visita será excluída.</span></label>
+        <p data-msg role="alert"></p>
+      </div>
+      <div class="vs-dup-pe">
+        <button type="button" class="btn-primary" data-r="ok" disabled>Unificar e excluir a outra</button>
+        <button type="button" class="btn-ghost" data-r="cancelar">Cancelar</button>
+      </div>`;
+    document.body.appendChild(dlg);
+    const q = (x) => dlg.querySelector(x);
+    let fica, sai, plano;
+    const desenhar = () => {
+      const i = Number(q('input[name="fica"]:checked').value);
+      fica = dupla[i]; sai = dupla[1 - i];
+      plano = vsPlanoUnificacao(fica, sai);
+      plano.conflitos = plano.conflitos.filter(c => c.campo !== 'data_agendada');
+      if (fica.status !== sai.status) plano.conflitos.push({ campo: 'status', rotulo: 'Status' });
+      q('[data-conf]').innerHTML = plano.conflitos.map(c => `<fieldset><legend class="vs-dup-rot">${c.rotulo}</legend><div class="vs-dup-ops">
+        ${[['antigo', fica, 'Da visita que fica'], ['novo', sai, 'Da outra visita']].map(([val, v, rot]) => `<label class="vs-dup-op"><input type="radio" name="u_${c.campo}" value="${val}"${val === 'antigo' ? ' checked' : ''}><span><small>${rot}</small><b>${escapeHtml(valor(c.campo, v))}</b></span></label>`).join('')}</div></fieldset>`).join('');
+    };
+    dlg.querySelectorAll('input[name="fica"]').forEach(r => r.addEventListener('change', () => { desenhar(); q('[data-ciente]').checked = false; q('[data-r="ok"]').disabled = true; }));
+    desenhar();
+    q('[data-ciente]').addEventListener('change', (e) => { q('[data-r="ok"]').disabled = !e.target.checked; });
+    const fechar = () => { dlg.close(); dlg.remove(); };
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
+    q('[data-r="cancelar"]').addEventListener('click', fechar);
+    q('[data-r="ok"]').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      const usar = plano.conflitos.map(c => c.campo).filter(k => q(`input[name="u_${k}"]:checked`).value === 'novo');
+      const campos = vsMontarUnificacao(fica, sai, plano, usar);
+      const hist = sai.historico_reagendamentos || [];
+      if (hist.length) campos.historico_reagendamentos = [...(fica.historico_reagendamentos || []), ...hist];
+      if (sai.checkin_em && !fica.checkin_em) Object.assign(campos, { checkin_em: sai.checkin_em, checkin_por: sai.checkin_por, checkin_obs: sai.checkin_obs });
+      let atualizou = false;
+      try {
+        if (Object.keys(campos).length){   // primeiro atualiza a que fica; só depois exclui a outra
+          const up = await sbClient.from('visitas_domiciliares').update(campos).eq('id', fica.id).select('id');
+          if (up.error) throw up.error;
+          if (!up.data || !up.data.length) throw new Error('o banco bloqueou a alteração (falta política de UPDATE no RLS)');
+          atualizou = true;
+        }
+        const del = await sbClient.from('visitas_domiciliares').delete().eq('id', sai.id).select('id');
+        if (del.error) throw del.error;
+        if (!del.data || !del.data.length) throw new Error('o banco bloqueou a exclusão (falta política de DELETE no RLS)');
+      } catch (err) {
+        console.error('Erro ao unificar visitas:', err);
+        q('[data-msg]').textContent = (atualizou ? 'A visita que fica foi atualizada, mas a outra não foi excluída. ' : 'Nada foi alterado. ') + erroAmigavel(err);
+        e.target.disabled = false;
+        return;
+      }
+      try { await registrarExclusao('visita', [sai], 'manual'); } catch (err) { console.warn(err); }
+      if (String(editandoVisitaId) === String(sai.id) || String(editandoVisitaId) === String(fica.id)) document.getElementById('vsLimparBtn').click();
+      vsSelUnif.clear(); vsBarraSelecao(); fechar();
+      showToast('✅ Visitas unificadas');
+      loadVisitas();
+    });
+    dlg.showModal();
+  }
+
   function vsRenderTabela(){
     const tbody = document.getElementById('vsLista');
     if (!tbody) return;
@@ -7044,7 +7348,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
                 <div class="vs-hora">${v.hora_prevista ? escapeHtml(String(v.hora_prevista).slice(0, 5)) : '—'}</div>
                 ${Array.isArray(v.historico_reagendamentos) && v.historico_reagendamentos.length ? `<div class="vs-reag-tag">↻ Reagendada ${v.historico_reagendamentos.length}×</div>` : ''}
               </td>
-              <td class="vs-nome">${escapeHtml(v.nome_responsavel)}${v.urgente ? '<span class="vs-badge-urg">Urgente</span>' : ''}${(Array.isArray(v.tipo_imovel) && v.tipo_imovel.length) ? `<span class="vs-tipo-tag">${escapeHtml(vsTipoTexto(v.tipo_imovel))}</span>` : ''}${(v.bairro || v.telefone) ? `<div class="vs-sub"${v.endereco ? ` title="${escapeHtml(v.endereco)}"` : ''}>${[v.bairro, vsFmtTel(v.telefone)].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}</td>
+              <td class="vs-nome"><label class="vs-sel"><input type="checkbox" data-sel="${escapeHtml(v.id)}"${vsSelUnif.has(String(v.id)) ? ' checked' : ''}> Selecionar</label>${escapeHtml(v.nome_responsavel)}${v.urgente ? '<span class="vs-badge-urg">Urgente</span>' : ''}${(Array.isArray(v.tipo_imovel) && v.tipo_imovel.length) ? `<span class="vs-tipo-tag">${escapeHtml(vsTipoTexto(v.tipo_imovel))}</span>` : ''}${(v.bairro || v.telefone) ? `<div class="vs-sub"${v.endereco ? ` title="${escapeHtml(v.endereco)}"` : ''}>${[v.bairro, vsFmtTel(v.telefone)].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}</td>
               <td class="vs-motivo">
                 <div>${escapeHtml(v.motivo)}</div>
                 <div class="vs-sub">${escapeHtml(v.cras && v.cras.nome) || '—'}</div>
@@ -7088,6 +7392,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
       document.getElementById('vsMaisBtn').textContent = `Ver mais (${filtradas.length - pagina.length} restantes)`;
     }
     document.getElementById('vfLimpar').disabled = !filtrando;
+    vsBarraSelecao();
     vsRenderCrasChips();
   }
 
@@ -7652,7 +7957,7 @@ ${L('1.1 NOME DO RESPONSÁVEL PELA UNIDADE FAMILIAR (RUF):', d.nome)}${L('1.2 CP
 <tr><td class="o" style="padding-top:8px">${enc}</td></tr>
 <tr class="h"><td>7.&nbsp;&nbsp;&nbsp;IDENTIFICAÇÃO DO(A) ENTREVISTADOR(A) SOCIAL</td></tr>
 ${L('7.1 NOME:', d.enNome)}${L('7.2 CPF:', d.enCpf)}${L('7.3 UNIDADE REFERENCIADA:', d.enUn)}${L('7.4 TELEFONE INSTITUCIONAL:', d.enTel)}${L('7.5 E-MAIL INSTITUCIONAL:', d.enMail)}</table>
-<div class="rodape"><p><b>Local:</b> Cadastro Único - SMAS</p><p><b>Telefone:</b> 51 3044-7111</p><p><b>E-mail:</b> cadastro_unico@avorada.rs.gov.br</p></div></body></html>`;
+<div class="rodape"><p><b>Local:</b> Cadastro Único - SMAS</p><p><b>Telefone:</b> 51 3044-7111</p><p><b>E-mail:</b> cadastro-unico@alvorada.rs.gov.br</p></div></body></html>`;
   }
   function abrirFormularioCampo(v){
     v = v || {};
@@ -7669,7 +7974,7 @@ ${L('7.1 NOME:', d.enNome)}${L('7.2 CPF:', d.enCpf)}${L('7.3 UNIDADE REFERENCIAD
       ${S('3. Informações sobre a realização da entrevista')}${FC_R.map(([k, n, t]) => K(k, `${n} ${t}`)).join('')}${I('c32t', 'Motivo (3.2)', '')}${I('c323t', 'Outro(s) motivo(s) (3.2.3)', '')}
       ${S('4 e 5. Informações coletadas e conclusões')}${T('t4', '4. Informações coletadas em entrevista domiciliar', 5)}${T('t5', '5. Conclusões', 3)}
       ${S('6. Encaminhamentos')}${FC_E.map((t, i) => K('e' + i, `6.${i + 1} ${t}`)).join('')}${I('encOutro', 'Outro(s). Qual(is)', '')}
-      ${S('7. Entrevistador(a) social')}${I('enNome', '7.1 Nome', (v.entrevistadores_nomes || [])[0])}${I('enCpf', '7.2 CPF', '')}${I('enUn', '7.3 Unidade referenciada', v.cras && v.cras.nome)}${I('enTel', '7.4 Telefone institucional', '51 3044-7111')}${I('enMail', '7.5 E-mail institucional', 'cadastro_unico@avorada.rs.gov.br')}
+      ${S('7. Entrevistador(a) social')}${I('enNome', '7.1 Nome', (v.entrevistadores_nomes || [])[0])}${I('enCpf', '7.2 CPF', '')}${I('enUn', '7.3 Unidade referenciada', v.cras && v.cras.nome)}${I('enTel', '7.4 Telefone institucional', '51 3044-7111')}${I('enMail', '7.5 E-mail institucional', 'cadastro-unico@alvorada.rs.gov.br')}
       <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px"><button type="button" class="btn-ghost" id="fcLimpar">Limpar</button><button type="button" id="fcImprimir" style="background:#1f6b57;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer">Imprimir</button></div></div>`;
     // abre a página do Formulário (mesmo comportamento dos outros botões do menu)
     document.querySelectorAll('.nav-item').forEach(i => i.classList.toggle('active', i.id === 'navFormulario'));
